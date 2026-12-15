@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 370" width="1000" height="370">
+  <defs>
+    <linearGradient id="pbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1018"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="370" rx="14" fill="url(#pbg)" stroke="#30363d" stroke-width="1"/>
+
+  <!-- Top Dual-Track Header Strip -->
+  <g transform="translate(24, 16)">
+    <rect width="952" height="40" rx="8" fill="#111827" stroke="#1f2937"/>
+    <text x="16" y="24" font-family="ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700" fill="#94a3b8">DUAL-TRACK ECOSYSTEM (MiniMax-M4 §6)</text>
+
+    <rect x="306" y="7" width="286" height="26" rx="6" fill="#161b22" stroke="#334155"/>
+    <circle cx="320" cy="20" r="3.5" fill="#64748b"/>
+    <text x="330" y="24" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Coding Track → RepoForge (Docker/PR)</text>
+
+    <rect x="606" y="7" width="332" height="26" rx="6" fill="#0f2922" stroke="#34d399" stroke-width="1"/>
+    <circle cx="620" cy="20" r="3.5" fill="#34d399"/>
+    <text x="630" y="24" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600" fill="#6ee7b7">Cowork/Finance → agent-eval-pipeline</text>
+  </g>
+
+  <!-- Row 1: 4 cards, w=214, gap=32 -> 24, 270, 516, 762 (right=976) -->
+  <!-- Step 1 -->
+  <g transform="translate(24, 76)">
+    <rect width="214" height="106" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="214" height="3.5" rx="2" fill="#38bdf8"/>
+    <text x="14" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#38bdf8">01 / HARBOR TRIPLET</text>
+    <text x="14" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Frozen Task Pack</text>
+    <text x="14" y="69" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Query: task.md (no spoiler)</text>
+    <text x="14" y="85" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">World: PDF·XLSX·DOCX·CSV</text>
+    <text x="14" y="99" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">Verifier: GT + 100pt Rubric</text>
+  </g>
+  <line x1="240" y1="129" x2="266" y2="129" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(270, 76)">
+    <rect width="214" height="106" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="214" height="3.5" rx="2" fill="#818cf8"/>
+    <text x="14" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#818cf8">02 / GATE 1–2 &amp; GATE 5</text>
+    <text x="14" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Adversarial Mill Gate</text>
+    <text x="14" y="69" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">golden=0 err · nop=REJECT</text>
+    <text x="14" y="85" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">traps(FP): spoof·#CIRC!</text>
+    <text x="14" y="99" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">alt(FN): equiv pass · 3-state</text>
+  </g>
+  <line x1="486" y1="129" x2="512" y2="129" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(516, 76)">
+    <rect width="214" height="106" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="214" height="3.5" rx="2" fill="#a78bfa"/>
+    <text x="14" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#a78bfa">03 / FREEZE &amp; SANDBOX</text>
+    <text x="14" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Isolated Blind Eval</text>
+    <text x="14" y="69" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">SHA-256 verify-freeze</text>
+    <text x="14" y="85" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Out-of-repo workspace</text>
+    <text x="14" y="99" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">Neutral prompt · zero leak</text>
+  </g>
+  <line x1="732" y1="129" x2="758" y2="129" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+  <!-- Step 4 -->
+  <g transform="translate(762, 76)">
+    <rect width="214" height="106" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="214" height="3.5" rx="2" fill="#34d399"/>
+    <text x="14" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#34d399">04 / TELEMETRY &amp; AST</text>
+    <text x="14" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Formula &amp; Trace Audit</text>
+    <text x="14" y="69" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Offline recalc-xlsx AST</text>
+    <text x="14" y="85" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Truncation &amp; patch-streak</text>
+    <text x="14" y="99" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">Behavioral penalty shaping</text>
+  </g>
+
+  <!-- Connector from Step 4 down into Row 2 bus -->
+  <path d="M 869 182 L 869 204 L 166 204 L 166 232" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="500" y1="204" x2="500" y2="232" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="834" y1="204" x2="834" y2="232" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Row 2: 3 wide cards, w=292, gap=38 -> 24, 354, 684 (right=976) -->
+  <!-- Step 5 -->
+  <g transform="translate(24, 236)">
+    <rect width="292" height="108" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="292" height="3.5" rx="2" fill="#22d3ee"/>
+    <text x="16" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#22d3ee">05 / STATE-CONTROLLED BUCKETING</text>
+    <text x="16" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Auto Task Governance</text>
+    <text x="16" y="70" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">gold_pool · rubric_disputed</text>
+    <text x="16" y="86" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">saturated_drop · flaky_or_env_fail</text>
+    <text x="16" y="100" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">Human experts adjudicate disputed only</text>
+  </g>
+
+  <!-- Step 6 -->
+  <g transform="translate(354, 236)">
+    <rect width="292" height="108" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="292" height="3.5" rx="2" fill="#f59e0b"/>
+    <text x="16" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#f59e0b">06 / TARGETED FEEDBACK LOOP</text>
+    <text x="16" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">De-Identified Failure Cards</text>
+    <text x="16" y="70" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">failure_cards.jsonl (zero entity leak)</text>
+    <text x="16" y="86" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">targeting_hints.json → next-round mining</text>
+    <text x="16" y="100" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">12 declarative rule invariants verified</text>
+  </g>
+
+  <!-- Step 7 -->
+  <g transform="translate(684, 236)">
+    <rect width="292" height="108" rx="10" fill="#161b22" stroke="#30363d"/>
+    <rect width="292" height="3.5" rx="2" fill="#f472b6"/>
+    <text x="16" y="26" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#f472b6">07 / ECOSYSTEM INTEROP</text>
+    <text x="16" y="48" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">Harbor &amp; DPO Export</text>
+    <text x="16" y="70" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">Harbor + standalone tests/verify.py</text>
+    <text x="16" y="86" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">dpo_pairs.jsonl (0-error chosen only)</text>
+    <text x="16" y="100" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#64748b">Filters out high-score #CIRC! false pos</text>
+  </g>
+
+  <!-- Dashed Feedback Arrow from Failure Cards back toward Task Pack -->
+  <path d="M 354 352 L 10 352 L 10 129 L 20 129" fill="none" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrAmber)"/>
+  <text x="366" y="361" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#f59e0b">↺ Targeted feedback loop: failure cards guide next-batch scenario authoring</text>
+</svg>
