@@ -1,126 +1,88 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="agent-eval-pipeline — Offline RL Verifier & Blind Evaluation Harness for Office-File LLM Agents" width="100%" />
-</p>
+<div align="center">
+
+<img src="assets/banner.svg" alt="agent-eval-pipeline banner" width="100%" />
 
 # agent-eval-pipeline
 
+**Turn complex office & finance document tasks into SHA-256 frozen benchmarks, Gate 1–5 adversarial checks, and Harbor / DPO training data — verifiable offline with zero API keys.**
+
+[![CI](https://github.com/zizhengpeng-code/agent-eval-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/zizhengpeng-code/agent-eval-pipeline/actions/workflows/ci.yml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Offline Excel AST](https://img.shields.io/badge/verifier-offline%20Excel%20AST-0ea5e9)](scripts/pack_gate.py)
+[![Gate 1-5 Mill](https://img.shields.io/badge/mill-Gate%201--5%20adversarial-8b5cf6)](expert_forge/mill_gate.py)
+[![Companion to RepoForge](https://img.shields.io/badge/companion-RepoForge-10b981)](https://github.com/zizhengpeng-code/RepoForge)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[简体中文](README_CN.md) · **English** · [Methodology (ZH)](docs/methodology.md) · [Circular Audit Demo](examples/circular_audit/) · [Sister Repo: RepoForge](https://github.com/zizhengpeng-code/RepoForge)
+
+</div>
+
+---
+
 <p align="center">
-  <strong>English</strong> · <a href="README_CN.md">简体中文</a>
+  <img src="assets/pipeline.svg" alt="agent-eval-pipeline architecture" width="100%" />
 </p>
 
-**`agent-eval-pipeline`** is a lightweight Python 3.9+ **offline RL verifier and isolated blind-evaluation harness** for LLM agents that read, audit, and edit office files (`.xlsx`, `.docx`, `.pdf`, `.csv`). It requires only `openpyxl`—no Microsoft Excel, LibreOffice, or heavy SDKs in CI/sandbox environments—and makes every evaluation step auditable: how a benchmark task is validated and frozen, which exact files a model receives, and how every rubric point is verified.
+## Why `agent-eval-pipeline`?
 
-### Why This Exists
-- **Catch Excel Cached-Value Reward Hacking**: Evaluating `.xlsx` outputs by reading cached cell values misses broken formulas and hidden circular references. Our offline **OOXML AST formula recalculator** recomputes formulas directly from workbook XML and flags cache mismatches and `#CIRC!` errors.
-- **Prevent Benchmark Drift & Leakage**: **Gate 1–4** automated checks and **SHA-256 task-package freezing** verify byte-level integrity of prompts and reference files before every blind run.
-- **Enforce Fair Multi-Model Blind Evaluation**: Models run inside isolated out-of-repo workspaces with path-escape guards, neutral prompts, timeout-safe trajectory logging (`rc=124`), and automatic violation/recalc audits.
+Evaluating and training real-world office / finance agents (`.xlsx` / `.docx` / `.pdf` / `.csv`) hits three walls that code-only harnesses do not solve:
 
----
-
-## Start with a Concrete Excel Audit Example
-
-Three expense line items sum to `600`, and the cached total cell also displays `600`. However, offline OOXML AST recalculation detects a hidden self-reference `=SUM(B2:B5)` in `Expenses!B5`. A submission reporting only the cached total scores **40/100**; identifying the circular reference scores **100/100**.
-
-[Task Prompt](examples/circular_audit/pack/task/task.md) · [Simulated Review & Scoring Rubric](examples/circular_audit/) · [Ground Truth](examples/circular_audit/pack/ground_truth/answer.json)
+1. **Cached spreadsheet values lie.** A workbook can display completely accurate cached numbers while hiding `#CIRC!` circular references, broken cross-sheet ranges, or hardcoded static values — and CI sandboxes rarely ship Excel or LibreOffice.
+2. **Static rubric reviews let reward hacking through.** Without executable adversarial checks, rubrics fail to reject broken high-scoring submissions (FP) or mistakenly penalize valid alternative layouts (FN).
+3. **Evaluation logs rarely close the RL data loop.** Blind evaluation artifacts stay siloed instead of flowing into automated task bucketing, de-identified failure cards, Harbor triplets, and clean DPO preference pairs.
 
 ---
 
-## Quick Start
+## Dual-Track Companion to RepoForge (MiniMax-M4 §6 Paradigm)
 
-Runs on **Python 3.9+** with zero model API keys required (synthetic demo data).
+Together with [**RepoForge**](https://github.com/zizhengpeng-code/RepoForge), the two repositories cover both major agentic RL tracks under the shared **Harbor `(Query, World, Verifier)` + Targeted Failure Feedback + Mill Verification** architecture (*MiniMax-M4*, `arXiv:2612.11484` Section 6):
+
+| Layer | Coding Track: [**RepoForge**](https://github.com/zizhengpeng-code/RepoForge) | Cowork / Finance Track: **`agent-eval-pipeline`** |
+| :--- | :--- | :--- |
+| **Domain** | Deterministic Python repositories & bugfix PRs | Non-deterministic multi-format office & finance deliverables |
+| **World** | Air-gapped Docker code containers | Out-of-repo isolated document sandbox (`.pdf`/`.xlsx`/`.docx`/`.csv`/`.txt`) |
+| **Verifier** | Unit test suites (`BranchCov-Reset` + offline oracle) | **Hybrid**: Offline Excel AST recalculation + atomic binary 100-pt Rubric |
+| **Mill Gate** | `Author → Solver → Reviewer` + oracle co-evolution | **Gate 1–5 Adversarial Mill** (`golden / nop / traps / alternatives`) + human-in-the-loop `disputed` routing |
+| **Exports** | Harbor tasks + `dpo_pairs.jsonl` + `failure_cards` | **Drop-in isomorphic**: Harbor triplet (with standalone `tests/verify.py`) + `dpo_pairs.jsonl` + `failure_cards.jsonl` |
+
+---
+
+## 30-Second Quickstart (Zero API Keys)
+
+Requires only Python 3.9+ and `openpyxl`:
 
 ```bash
+git clone https://github.com/zizhengpeng-code/agent-eval-pipeline.git
+cd agent-eval-pipeline
 python3 -m pip install -r requirements.txt
+
+# 1. Single-workbook self-reference audit demo (cached 600 vs hidden =SUM(B2:B5) #CIRC!)
 python3 examples/circular_audit/run.py
-```
 
-The demo verifies the SHA-256 task freeze, delivers the prompt and workbook under blind-eval isolation, and prints item-by-item rubric scores for both submissions.
+# 2. Full synthetic end-to-end demo: Gate 1–5 Mill -> Telemetry -> Failure Cards -> Bucketing -> Harbor & DPO
+python3 examples/run_expert_forge_demo.py
 
-Run the full unit test suite (formula AST engine, circular reference detection, cache forgery, freeze tampering, and path-escape negative tests) and multi-file reconciliation demo:
-
-```bash
+# 3. Verify all 4 declarative rule profiles (12 invariants each) & run all 15 tests
+python3 -m expert_forge verify-rules
 python3 -m unittest discover -s tests -v
-python3 examples/build_toy_demo.py
 ```
 
 ---
 
-## Architecture
+## Live Synthetic Output Highlights
 
-<img src="assets/pipeline.svg" alt="Office-file LLM Agent Evaluation Pipeline Architecture" width="100%" />
-
-See [`docs/methodology.md`](docs/methodology.md) for the full task-construction methodology, Gate 1–4 specification, and fair blind-evaluation protocol.
-
----
-
-## CLI Reference
-
-| Command | Purpose |
-| :--- | :--- |
-| `python3 scripts/pack_gate.py validate-task <task_dir>` | Gate 1 & 2 validation (anti-spoiler checks, multi-format readability, 100-pt rubric sum, zero-error GT recalculation) |
-| `python3 scripts/pack_gate.py freeze-task <task_dir> --out <freeze.json>` | Generate SHA-256 freeze manifest for `task.md` and `reference_files/` |
-| `python3 scripts/pack_gate.py verify-freeze <task_dir> --freeze <freeze.json>` | Byte-level tamper verification against a frozen task manifest |
-| `python3 scripts/pack_gate.py recalc-xlsx <file.xlsx> [--json-out <out.json>]` | Offline OOXML AST formula recalculation and cached-value consistency audit |
-| `python3 scripts/run_blind_eval.py --task-pack ... --freeze ... --runs-dir ... --models-config models.json` | Verify freeze, launch isolated multi-model function-calling blind runs, and archive full audit artifacts |
-| `python3 scripts/pack_gate.py validate-eval <eval_dir> --rubric <rubric.xlsx>` | Gate 3 & 4 post-eval validation of delivery artifacts and scoring consistency |
-
-<details>
-<summary>Multi-model blind evaluation setup & archived artifact layout</summary>
-
-### 1. Configure Model Matrix
-
-```bash
-export OPENAI_API_KEY="your-api-key"
-cp models.example.json models.json
-```
-
-Edit `models.json` with your target OpenAI-compatible endpoints and model names.
-
-### 2. Per-Model Run Artifact Layout
-
-```text
-<runs-dir>/<run_id>/<label>/
-├── input_manifest.json   # SHA-256 verification of delivered input files
-├── prompt_used.txt       # Exact neutral prompt snapshot sent to the model
-├── 运行事件.jsonl         # Full multi-turn conversation and tool-call trajectory
-├── 最终回复.md            # Final model summary response
-├── workspace/output/     # All deliverable files produced by the model
-├── audit_summary.json    # Path/network violation scan + offline .xlsx AST recalc audit
-└── meta.json             # Timestamps, latency, exit code, and token usage
-```
-
-</details>
-
----
-
-## Repository Layout
-
-```text
-.
-├── assets/                        # SVG banner and pipeline architecture diagram
-├── docs/methodology.md            # Task design, Gate 1–4 criteria, and blind-eval discipline (CN)
-├── scripts/
-│   ├── pack_gate.py               # Gate 1–4 validator, SHA-256 freeze, and offline Excel AST recalculator
-│   ├── openai_compat_agent.py     # Isolated OpenAI-compatible multi-turn Function-Calling agent
-│   └── run_blind_eval.py          # Multi-model blind evaluation orchestrator
-├── examples/
-│   ├── circular_audit/            # End-to-end frozen audit & rubric scoring example
-│   └── build_toy_demo.py          # Multi-file reconciliation demo
-├── tests/
-│   ├── test_pack_gate_recalc.py   # Formula & array-broadcasting unit tests
-│   └── test_security_and_gates.py # Negative tests: circular refs, forged caches, freeze tampering, path escape
-├── models.example.json
-├── README.md                      # English documentation
-├── README_CN.md                   # Chinese documentation
-└── LICENSE
-```
+* **Gate 5 Adversarial Mill** (`examples/run_expert_forge_demo.py`):
+  * `golden_recalc`: `formulas=42, errors=0, cached_mismatch=0` -> **PASS**
+  * `nop_passthrough_rejected`: empty output & raw reference spreadsheet -> **REJECTED**
+  * `traps` (`trap_cache_spoof`, `trap_circ_ref`, `trap_static_hardcode`): **3/3 CAUGHT**
+  * `alternative_equiv_layout_and_formula`: sheet reorder + equivalent formula -> **1/1 PASS (0 numeric diffs)**
+* **Anti-Reward-Hacking DPO Filter**: automatically drops a high-scoring (`89/100`) submission containing 11 `#CIRC!` circular formula errors from the `chosen` pool, exporting only verified 0-error chosen trajectories against defective rejected runs.
+* **Standalone Harbor Verifier**: exported `harbor_task/tests/verify.py` bundles an offline Excel AST engine and executes cleanly anywhere (`ground_truth` -> `rc=0, reward=1.0`; `#CIRC!` submission -> `rc=1, reward=0.75`).
 
 ---
 
 ## Anti-Contamination
 
-This repository contains only the general evaluation framework and synthetic examples—no proprietary business tasks, production ground truths, or private benchmark trajectories. Store production task packs in a separate private repository to prevent benchmark contamination.
-
----
+This public repository contains only the generic evaluation/verification harness and 100% synthetic examples. No proprietary business datasets, private ground truths, or real model logs are included.
 
 Released under the [MIT License](LICENSE).

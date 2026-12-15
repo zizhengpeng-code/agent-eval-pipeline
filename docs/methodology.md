@@ -55,3 +55,22 @@
    - 自动扫描工具调用轨迹是否触碰 `rubric`、`ground_truth`、`curl`、`wget` 等敏感词；
    - 自动对模型输出的 `.xlsx` 执行离线 AST 公式重算，记录真实公式数、错误数、循环引用数及缓存不一致数。
 4. **如实记录部分交付**：当模型在超时上限内仅完成部分文件时，严禁人工补齐或伪造缺失文件，应如实归档已有产物并附 `缺失交付物说明.txt`，按客观 Rubric 打分。
+
+---
+
+## 四、进阶闭环：Gate 5 对抗验题、分桶治理与 Harbor / DPO 互通
+
+为对齐 *MiniMax-M4*（`arXiv:2612.11484` Section 6）的数据质量闭环并与编码轨 [**RepoForge**](https://github.com/zizhengpeng-code/RepoForge) 保持下游接口同构，`expert_forge/` 在 Gate 1–4 之上补充四层工程机制：
+
+1. **声明式规则单源真值（`rules_registry.py`）**
+   - 将 Gate 1–5 门槛、分桶阈值与行为惩罚权重集中声明为可切换 Profile，并内置 12 条不变量自检，避免代码、文档与测试口径漂移。
+2. **Gate 5 机械对抗门禁与三态审题（`mill_gate.py`）**
+   - **拒绝纯静态放行**：在冻结前对原始任务包只读克隆到临时目录，强制实测四类对抗样本——① `golden`（0 报错、0 缓存差）、② `nop`（空交付与参考表直交均必败）、③ `traps`（缓存造假、隐蔽自引用 `#CIRC!`、去公式硬编码 100% 被拦，压低 FP）、④ `alternatives`（等价公式改写与工作表顺序重排 0 报错且核心值一致，压低 FN）。
+   - 对 Rubric 歧义与红线缺口仅生成只读建议单，输出 `clean / disputed / unrecoverable` 三态结论；**绝不未经领域专家批复自动改写冻结评分标准**。
+3. **过程遥测、自动分桶与脱敏失败回流（`telemetry.py` & `bucketing.py`）**
+   - 统一解析 OpenAI 兼容与 Codex CLI 双格式 `运行事件.jsonl`，提取缓存命中率、单轮输出截断（`finish_reason=length`）、连续脚本修补循环与零缓存交卷等行为惩罚信号；
+   - 按梯队分差、饱和天花板、跨次漂移与越界记录自动分桶（`gold_pool` / `rubric_disputed` / `saturated_drop` / `flaky_or_env_fail` / `pending_blind_eval` / `unrecoverable`）；
+   - 将真实工程与跨文档失误抽象为严格脱敏的 `failure_cards.jsonl` 与 `targeting_hints.json`（零实体名、零答案泄露），反哺下一轮定向构题。
+4. **Harbor 三元组与高纯度 DPO 导出（`exporters.py`）**
+   - `export-harbor` 输出 `instruction.md + task.toml + environment/ + solution/ + tests/verify.py`（内嵌离线 Excel AST 重算引擎，可脱离主仓独立运行），与 RepoForge 编码轨 Harbor 包接口一致；
+   - `export-dpo` 强制要求 `chosen` 满足 0 越界、0 公式报错、双文件完整交付，防止“高分但隐含循环引用”的样本污染偏好训练集。
