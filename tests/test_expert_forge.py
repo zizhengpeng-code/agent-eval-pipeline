@@ -22,6 +22,8 @@ from expert_forge.bucketing import bucket_task  # noqa: E402
 from expert_forge.cli import main as ef_main  # noqa: E402
 from expert_forge.mill_gate import review_task_pack  # noqa: E402
 from expert_forge.rules_registry import get_profile, verify_all_profiles  # noqa: E402
+from expert_forge.snapshot import capture_office_snapshot  # noqa: E402
+from expert_forge.targeting import load_targeting_context, rank_candidates_by_targeting  # noqa: E402
 from expert_forge.telemetry import extract_failure_cards, parse_events_jsonl  # noqa: E402
 
 
@@ -148,6 +150,137 @@ class TestExpertForgeEndToEndSynthetic(unittest.TestCase):
             pack_dir = task_root / "任务包_DEMO_星辰商贸订单对账"
             mill_bad = review_task_pack(pack_dir, profile_name="flagship_default", freeze_json=bad_freeze)
             self.assertEqual(mill_bad["decision"], "unrecoverable")
+
+
+class TestFlywheelSnapshotAndTargeting(unittest.TestCase):
+    def test_snapshot_blocks_redaction_leak_and_spoiler(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ws_leak = base / "ws_leak"
+            ws_leak.mkdir()
+            (ws_leak / "01_纪要.txt").write_text("待审主体：涉密真实公司甲 2026Q1 账务底稿", encoding="utf-8")
+            res_leak = capture_office_snapshot(
+                ws_leak,
+                query="请复核涉密真实公司甲的季度数据",
+                out_dir=base / "out_leak",
+                redact_terms=["涉密真实公司甲"],
+            )
+            self.assertEqual(res_leak["status"], "blocked_precheck")
+            self.assertFalse(res_leak["precheck"]["passed"])
+            self.assertGreaterEqual(len(res_leak["precheck"]["redaction_leaks"]), 2)
+
+            ws_spoiler = base / "ws_spoiler"
+            ws_spoiler.mkdir()
+            (ws_spoiler / "01_参考答案汇总.txt").write_text("示例内容", encoding="utf-8")
+            res_spoiler = capture_office_snapshot(
+                ws_spoiler,
+                query="请复核业务材料",
+                out_dir=base / "out_spoiler",
+            )
+            self.assertEqual(res_spoiler["status"], "blocked_precheck")
+            self.assertGreaterEqual(len(res_spoiler["precheck"]["spoiler_hits"]), 1)
+
+    def test_snapshot_draft_and_full_verified_harbor_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            # 1) 仅提供原始办公目录 -> 输出待专家补全草稿骨架
+            ws_draft = base / "ws_draft"
+            ws_draft.mkdir()
+            (ws_draft / "01_合同摘要.txt").write_text("甲方：星河科技；年度采购对账条款。", encoding="utf-8")
+            (ws_draft / "02_台账.csv").write_text("单号,金额\nORD-1,1000\n", encoding="utf-8")
+            draft_res = capture_office_snapshot(
+                ws_draft,
+                query="请核对台账与合同条款差异并输出复核底稿。",
+                out_dir=base / "out_draft",
+                task_name="SYN_DRAFT",
+                redact_terms=["禁止残留实体"],
+            )
+            self.assertEqual(draft_res["status"], "draft_pending_verifier")
+            draft_pack = Path(draft_res["task_pack_dir"])
+            self.assertTrue((draft_pack / "task" / "task.md").is_file())
+            self.assertTrue((draft_pack / "rubric" / "rubric_spec_template.json").is_file())
+
+            # 2) 使用 build_toy_demo 的多格式材料 + GT + Rubric -> Gate 5 + SHA-256 冻结 + Harbor 独立验算
+            toy_root = base / "toy_root"
+            self.assertEqual(build_toy_demo.build_demo(toy_root), 0)
+            toy_pack = toy_root / "任务包_DEMO_星辰商贸订单对账"
+            snap_out = base / "snap_full"
+            harbor_out = base / "snap_harbor"
+            rc = ef_main([
+                "snapshot",
+                str(toy_pack / "reference_files"),
+                "--query",
+                "请独立完成星辰商贸订单对账复核并输出动态公式 Excel 底稿与 Word 意见书。",
+                "--out-dir",
+                str(snap_out),
+                "--task-name",
+                "SYN_FULL_SNAP",
+                "--redact-terms",
+                "绝密原名公司",
+                "--ground-truth-dir",
+                str(toy_pack / "ground_truth"),
+                "--rubric-dir",
+                str(toy_pack / "rubric"),
+                "--export-harbor",
+                str(harbor_out),
+            ])
+            self.assertEqual(rc, 0)
+            manifest = json.loads((snap_out / "snapshot_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "verified_clean")
+            self.assertIsNotNone(manifest["freeze_json"])
+            proc = subprocess.run(
+                [sys.executable, str(harbor_out / "tests" / "verify.py"), "--output-dir", str(harbor_out / "solution" / "ground_truth")],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_targeting_rejects_non_deidentified_and_ranks_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            # 1) 未脱敏文件必须被拒绝
+            bad_cards = base / "bad_cards.jsonl"
+            bad_cards.write_text(json.dumps({"pattern_id": "P1", "deidentified": False}) + "\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_targeting_context(bad_cards)
+
+            # 2) 合法脱敏失败卡加权重排：强档靶向优先，弱档不得越级
+            cards_path = base / "failure_cards.jsonl"
+            cards_path.write_text(
+                "\n".join([
+                    json.dumps({
+                        "pattern_id": "EXCEL_CIRCULAR_RANGE_DEPENDENCY",
+                        "category": "formula_engineering",
+                        "observed_count": 3,
+                        "search_hints": ["税会差异", "调整分录", "核查意见"],
+                        "trap_blueprint": "隔离业务分录与税会派生行。",
+                        "deidentified": True,
+                    }, ensure_ascii=False),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            cand_path = base / "candidates.jsonl"
+            cand_path.write_text(
+                "\n".join([
+                    json.dumps({"id": "A", "grade": "强", "total": 10, "title": "普通行政通知归档"}, ensure_ascii=False),
+                    json.dumps({"id": "B", "grade": "强", "total": 8, "title": "税会差异专项核查意见与调整分录明细"}, ensure_ascii=False),
+                    json.dumps({"id": "C", "grade": "弱", "total": 3, "title": "税会差异核查意见与调整分录摘录"}, ensure_ascii=False),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            ranked = rank_candidates_by_targeting(cand_path, cards_path)
+            self.assertEqual(ranked["matched_candidates"], 2)
+            self.assertEqual([x["id"] for x in ranked["ranked_items"]], ["B", "A", "C"])
+            self.assertGreater(ranked["ranked_items"][0]["target_score"], 0)
+
+            # 3) 兼容 bucket_report.json 作为 MSynth Targeted #1 输入
+            bk_path = base / "bucket_report.json"
+            bk_path.write_text(json.dumps({"bucket": "saturated_drop", "verified_metrics": {}}), encoding="utf-8")
+            bk_ctx = load_targeting_context(bk_path)
+            self.assertEqual(bk_ctx["source_type"], "bucket_report_json")
+            self.assertIn("跨表勾稽", bk_ctx["recommended_search_modifiers"])
 
 
 if __name__ == "__main__":

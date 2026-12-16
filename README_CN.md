@@ -4,7 +4,7 @@
 
 # agent-eval-pipeline
 
-**把复杂办公与财务文档任务转化为抗作弊冻结基准、机械对抗门禁与 Harbor / DPO 训练数据——零模型密钥即可离线验证全链路。**
+**把复杂办公与财务文档任务转化为抗作弊冻结基准、机械对抗门禁、办公工作区快照复现与 Harbor / DPO 训练数据——零模型密钥即可离线验证全链路。**
 
 [![CI](https://github.com/zizhengpeng-code/agent-eval-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/zizhengpeng-code/agent-eval-pipeline/actions/workflows/ci.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -29,7 +29,7 @@
 
 1. **只读 Excel 缓存极易被“表面正确”欺骗。** 单元格缓存值显示完全正确，背后公式却可能存在自引用 `#CIRC!`、范围越界或被硬编码写死，而 CI 与沙盒容器通常没有 Excel / LibreOffice。
 2. **办公岗位没有现成单元测试，纯静态审题防不住 Reward Hacking。** 仅靠人工扫一眼 Rubric，既拦不住“带循环报错却拿高分”的假正样本（FP），也容易因表述歧义误杀合理替代写法（FN）。
-3. **评测结果与训练数据两张皮。** 跑完多模型盲测只剩几份报告，没法自动分桶入池、无法抽取脱敏失败模式反哺下一轮出题，也无法直接导出给 Harbor / TRL / verl 消费。
+3. **评测结果与训练数据两张皮。** 跑完多模型盲测只剩几份报告，没法自动分桶入池、无法抽取脱敏失败模式反哺下一轮搜题与工作区快照复现，也无法直接导出给 Harbor / TRL / verl 消费。
 
 | 能力维度 | 常见人工 / 朴素脚本评测 | `agent-eval-pipeline` + `expert_forge` |
 | :--- | :--- | :--- |
@@ -37,18 +37,19 @@
 | **任务包防剧透与防漂移** | 题面泄露提示、事后改题无痕 | **Gate 1–2 自动防剧透拦截** + **SHA-256 先冻结后盲测**（篡改 1 字节立即阻断） |
 | **验题去噪（Mill）** | 纯静态看 Rubric 放行，无法保证判分有效 | **Gate 5 机械对抗门禁**：自动实测 `golden` 0错、`nop` 必败、`traps` 3/3 必拦、`alt` 1/1 必过 |
 | **规则治理与分桶** | 阈值硬编码在脚本里，靠肉眼挑题 | 单源真值 **`rules_registry.py`**（12 条不变量自检）+ **`bucket`** 自动分流（仅 `disputed` 交专家） |
-| **盲测反哺与训练导出** | 评测结束即止步 | 抽取零实体泄露 **`failure_cards.jsonl`** + 一键导出 **Harbor 三元组**与 **0 报错高纯度 `dpo_pairs.jsonl`** |
+| **数据飞轮与训练导出** | 评测结束即止步 | 零实体泄露 **`failure_cards.jsonl`** + **`target-rank`** 靶向重排 + **`snapshot`** 办公快照复现 + **Harbor / 0 报错 DPO** |
 
 ---
 
 ## 双轨架构：与 RepoForge 互补拼齐 MiniMax-M4 §6
 
-本仓库与代码工程轨姊妹仓库 [**RepoForge**](https://github.com/zizhengpeng-code/RepoForge) 共享同一套顶层范式（参考 *MiniMax-M4*, `arXiv:2612.11484` Section 6 的 **Harbor 三元组 + MSynth 失败回流 + Mill 验题闭环**），分别攻克两类截然不同的 Agent 环境：
+本仓库与代码工程轨姊妹仓库 [**RepoForge**](https://github.com/zizhengpeng-code/RepoForge) 共享同一套顶层范式（参考 *MiniMax-M4*, `arXiv:2612.11484` Section 6 的 **Harbor 三元组 + MSynth 四通道数据飞轮 + Mill 验题闭环**），分别攻克两类截然不同的 Agent 环境：
 
 | 层次 | 编码轨：[**RepoForge**](https://github.com/zizhengpeng-code/RepoForge) | 办公 / 财务轨：**`agent-eval-pipeline`（本仓库）** |
 | :--- | :--- | :--- |
 | **核心场景** | Coding / SWE（强确定性代码世界） | Cowork / Finance / Office（弱结构化专业办公世界） |
 | **执行沙盒（`World`）** | Air-gapped Docker 代码容器 | 仓外隔离多格式文档沙盒（`.pdf` / `.xlsx` / `.docx` / `.csv` / `.txt`） |
+| **MSynth 数据飞轮** | 仓库挖掘 + 失败卡回流 + `repoforge snapshot` | 公开素材挖掘 + **`target-rank` 失败卡靶向重排** + **`snapshot` 办公工作区快照复现** |
 | **验证神谕（`Verifier`）** | 确定性单测（`BranchCov-Reset` + 官方单测 Oracle） | **混合验证**：离线 Excel AST 重算断言 + 原子二元 100 分 Rubric |
 | **验题闭环（`Mill`）** | `Author → Solver → Reviewer` + 离线单测自进化 | **Gate 1–5 机械对抗门禁** + 拒绝纯静态放行 + 争议路由领域专家 |
 | **下游生态协议** | Harbor 目录 + `dpo_pairs.jsonl` + `failure_cards` | **完全同构**：Harbor 三元组（含独立可执行 `tests/verify.py`）+ `dpo_pairs.jsonl` + `failure_cards.jsonl` |
@@ -67,10 +68,10 @@ python3 -m pip install -r requirements.txt
 # 1. 从一道 Excel 题开始：缓存显示 600，AST 重算抓出 Expenses!B5 自引用（40 分 vs 100 分）
 python3 examples/circular_audit/run.py
 
-# 2. 全链路端到端合成演示：Gate 1–5 对抗验题 -> 3 模型遥测与行为惩罚 -> 脱敏失败卡 -> 分桶 -> Harbor/DPO 导出与独立验证
+# 2. 全链路端到端合成演示：Gate 1–5 对抗验题 -> 遥测惩罚 -> 脱敏失败卡 -> 分桶 -> Harbor/DPO -> target-rank -> snapshot 快照复现
 python3 examples/run_expert_forge_demo.py
 
-# 3. 校验全部 4 套 Profile × 12 条形式化不变量，并运行 15 项完整单元测试
+# 3. 校验全部 4 套 Profile × 12 条形式化不变量，并运行 18 项完整单元测试
 python3 -m expert_forge verify-rules
 python3 -m unittest discover -s tests -v
 ```
@@ -102,7 +103,7 @@ python3 -m unittest discover -s tests -v
 }
 ```
 
-### 2. Gate 5 机械对抗门禁 + 遥测塑形 + 自动剔除高分 `#CIRC!` 假正样本（`examples/run_expert_forge_demo.py`）
+### 2. Gate 5 机械对抗门禁 + 遥测塑形 + 失败卡靶向重排 + 快照复现（`examples/run_expert_forge_demo.py`）
 
 ```text
 ✅ Gate 1 & 2 验收通过 & SHA-256 冻结指纹 10 个文件逐字节一致
@@ -112,6 +113,8 @@ python3 -m unittest discover -s tests -v
              自动排除 89 分但暗藏 11 处 #CIRC! 的 model_beta 进入 chosen 池）
 Harbor verify (ground_truth):       rc=0 | mechanical_passed=True  reward=1.0  checks=4/4
 Harbor verify (model_beta #CIRC!):  rc=1 | mechanical_passed=False reward=0.75 checks=3/4
+Targeted Rank order:                ['C2', 'C1', 'C3'] (matched=2/3，强档靶向置顶且弱档不越级)
+Snapshot Harbor verify:             rc=0 | mechanical_passed=True  reward=1.0  checks=4/4
 ```
 
 | 批次 | 模型标签 | 引擎 | 耗时(s) | 缓存命中率 | 截断 | 修补连击 | 公式/报错/缓存 | 原始分 | 行为惩罚 | 塑形分 |
@@ -126,7 +129,7 @@ Harbor verify (model_beta #CIRC!):  rc=1 | mechanical_passed=False reward=0.75 c
 {
   "deidentified": true,
   "card_count": 4,
-  "recommended_search_modifiers": ["多表勾稽", "调整分录汇总", "税会联动", "双文件正式交付", "公式重算校验"],
+  "recommended_search_modifiers": ["多表勾稽", "调整分录", "税会联动", "税会差异", "核查意见", "差错更正"],
   "recommended_trap_blueprints": [
     {
       "pattern_id": "EXCEL_CIRCULAR_RANGE_DEPENDENCY",
@@ -152,7 +155,7 @@ Harbor verify (model_beta #CIRC!):  rc=1 | mechanical_passed=False reward=0.75 c
 | `python3 scripts/run_blind_eval.py --task-pack ... --freeze ... --runs-dir ... --models-config models.json` | 校验冻结后启动多模型隔离盲测并自动审计落盘 |
 | `python3 scripts/pack_gate.py validate-eval <eval_dir> --rubric <rubric.xlsx>` | Gate 3 & 4 验收评测包与交付记录 |
 
-### 对抗验题、遥测分桶与生态导出（`python3 -m expert_forge`）
+### 对抗验题、数据飞轮与生态导出（`python3 -m expert_forge`）
 
 | 命令 | 用途 |
 | :--- | :--- |
@@ -160,6 +163,8 @@ Harbor verify (model_beta #CIRC!):  rc=1 | mechanical_passed=False reward=0.75 c
 | `python3 -m expert_forge mill <task_dir> [--freeze <freeze.json>] [--profile ...]` | Gate 1–2 + 冻结核验 + Gate 5 机械对抗 + Rubric 只读建议单与三态路由 |
 | `python3 -m expert_forge telemetry <task_root>` | 解析 OpenAI 兼容 / Codex CLI 运行日志，提取截断、修补循环与行为惩罚 |
 | `python3 -m expert_forge failure-cards <task_root> --out <cards.jsonl> --hints-out <hints.json>` | 抽取严格脱敏失败卡片与定向挖掘建议 |
+| `python3 -m expert_forge target-rank --cards <cards.jsonl> --candidates <cand.jsonl> [--out <ranked.json>]` | 用脱敏失败卡 / 靶向提示 / 分桶报告对上游候选素材做确定性靶向加权重排 |
+| `python3 -m expert_forge snapshot <ws_dir> --query "..." --out-dir <out> [--redact-terms ... --export-harbor ...]` | 本地办公目录快照复现：前置防剧透与敏感词零残留门禁 -> 打包 / Gate 5 / 冻结 / Harbor 导出 |
 | `python3 -m expert_forge bucket <task_root> [--profile ...]` | 综合门禁、梯队分差与跨次漂移自动分桶入池 |
 | `python3 -m expert_forge export-harbor <task_dir> --out <harbor_dir>` | 只读导出标准 Harbor 三元组（内嵌自包含可执行 `tests/verify.py`） |
 | `python3 -m expert_forge export-dpo <task_root> --out <dpo.jsonl>` | 导出高纯度 DPO 偏好对（严格要求 `chosen` 为 0 报错完整交付） |
@@ -193,13 +198,15 @@ cp models.example.json models.json
 
 ```text
 .
-├── .github/workflows/ci.yml         # Python 3.9 / 3.11 / 3.12 自动 CI
+├── .github/workflows/ci.yml         # Python 3.10 / 3.11 / 3.12 自动 CI（代码兼容 3.9+）
 ├── assets/                          # Banner 与中英文全链路矢量架构图
 ├── docs/methodology.md              # 任务构建、五道门禁、公平盲测与双轨方法论
-├── expert_forge/                    # 对抗验题、遥测、失败回流、分桶与 Harbor/DPO 导出引擎
+├── expert_forge/                    # 对抗验题、遥测、数据飞轮、分桶与 Harbor/DPO 导出引擎
 │   ├── rules_registry.py            # 声明式规则单源真值与 12 条不变量校验
 │   ├── mill_gate.py                 # Gate 5 机械对抗门禁与三态审题路由
 │   ├── telemetry.py                 # 双格式轨迹遥测、行为惩罚与脱敏 Failure Cards
+│   ├── targeting.py                 # MSynth Targeted #1/#2 失败卡靶向重排与脱敏校验
+│   ├── snapshot.py                  # MSynth Targeted #3 本地办公工作区快照复现器
 │   ├── bucketing.py                 # 任务自动分桶与准入治理
 │   ├── exporters.py                 # 标准 Harbor 三元组与 DPO JSONL 导出器
 │   └── cli.py / __main__.py         # 统一 CLI 入口
@@ -210,12 +217,12 @@ cp models.example.json models.json
 ├── examples/
 │   ├── circular_audit/              # 单工作簿循环引用审题、冻结输入与逐项判分示例
 │   ├── build_toy_demo.py            # 多文件对账合成任务包示例
-│   └── run_expert_forge_demo.py     # 零密钥全链路对抗验题、分桶与 Harbor/DPO 导出示例
+│   └── run_expert_forge_demo.py     # 零密钥全链路对抗验题、飞轮重排、快照复现与 Harbor/DPO 示例
 ├── tests/
 │   ├── test_circular_audit.py       # 审题示例与冻结判分单测
 │   ├── test_pack_gate_recalc.py     # Excel 公式与数组运算单测
 │   ├── test_security_and_gates.py   # 循环引用、缓存造假、冻结篡改与路径逃逸负向测试
-│   └── test_expert_forge.py         # 规则不变量、Gate 5 对抗、分桶与 Harbor/DPO 端到端测试
+│   └── test_expert_forge.py         # 规则不变量、Gate 5 对抗、target-rank、snapshot 与 Harbor/DPO 测试
 ├── models.example.json
 ├── requirements.txt
 └── LICENSE

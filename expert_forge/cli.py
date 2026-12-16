@@ -13,6 +13,8 @@ from .bucketing import bucket_task, discover_task_paths
 from .exporters import export_dpo_pairs, export_harbor_task
 from .mill_gate import review_task_pack
 from .rules_registry import list_profiles, verify_all_profiles
+from .snapshot import capture_office_snapshot
+from .targeting import rank_candidates_by_targeting
 from .telemetry import extract_failure_cards, scan_task_telemetry
 
 
@@ -152,6 +154,23 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_pipe.add_argument("--out-dir", type=Path, required=True)
     p_pipe.add_argument("--profile", default="flagship_default")
 
+    p_snap = sub.add_parser("snapshot", help="将本地脱敏办公目录拍快照并封装为任务包 / Harbor 候选")
+    p_snap.add_argument("workspace_dir", type=Path)
+    p_snap.add_argument("--query", required=True, help="自然语言任务目标（禁止泄露解法）")
+    p_snap.add_argument("--out-dir", type=Path, required=True)
+    p_snap.add_argument("--task-name", default=None)
+    p_snap.add_argument("--profile", default="flagship_default")
+    p_snap.add_argument("--redact-terms", nargs="*", default=None, help="严禁残留的敏感词（如真实公司名、人名）")
+    p_snap.add_argument("--ground-truth-dir", type=Path, default=None)
+    p_snap.add_argument("--rubric-spec", type=Path, default=None)
+    p_snap.add_argument("--rubric-dir", type=Path, default=None)
+    p_snap.add_argument("--export-harbor", type=Path, default=None)
+
+    p_tr = sub.add_parser("target-rank", help="用脱敏 Failure Cards / Targeting Hints 对候选素材列表做靶向加权重排")
+    p_tr.add_argument("--cards", type=Path, required=True, help="failure_cards.jsonl / targeting_hints.json / bucket_report.json")
+    p_tr.add_argument("--candidates", type=Path, required=True, help="候选素材或任务 JSONL / JSON 列表")
+    p_tr.add_argument("--out", type=Path, default=None)
+
     args = parser.parse_args(argv)
 
     if args.cmd == "profiles":
@@ -269,6 +288,37 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"cards={len(cards)} dpo_pairs={dpo_res['pair_count']} -> {out_dir}"
         )
         return 0 if bucket_res["bucket"] != "unrecoverable" else 1
+
+    if args.cmd == "snapshot":
+        res = capture_office_snapshot(
+            workspace_dir=args.workspace_dir,
+            query=args.query,
+            out_dir=args.out_dir,
+            task_name=args.task_name,
+            profile_name=args.profile,
+            redact_terms=args.redact_terms,
+            ground_truth_dir=args.ground_truth_dir,
+            rubric_spec_json=args.rubric_spec,
+            rubric_dir=args.rubric_dir,
+            export_harbor_dir=args.export_harbor,
+        )
+        print(
+            f"snapshot: status={res['status']} precheck_passed={res['precheck']['passed']} "
+            f"pack={res['task_pack_dir']}"
+        )
+        if res["status"] in ("blocked_precheck", "failed_mill_gate"):
+            return 1
+        return 0
+
+    if args.cmd == "target-rank":
+        res = rank_candidates_by_targeting(args.candidates, args.cards)
+        if args.out is not None:
+            _write_json(args.out, res)
+        print(
+            f"target-rank: total={res['total_candidates']} matched={res['matched_candidates']} "
+            f"patterns={res['pattern_ids']}"
+        )
+        return 0
 
     return 0
 

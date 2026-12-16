@@ -12,6 +12,8 @@
 3. 运行 `expert_forge pipeline`：Gate 1~2 -> 冻结核验 -> Gate 5 对抗验题 -> 遥测与行为惩罚 ->
    脱敏 Failure Cards -> 自动分桶 -> Harbor 三元组导出 -> DPO JSONL 导出
 4. 独立执行导出的 Harbor `tests/verify.py`，验证标准答案 PASS（reward=1.0）且循环引用样本 FAIL（rc=1）
+5. 运行 `expert_forge target-rank`：用脱敏 `failure_cards.jsonl` 对合成候选素材列表做靶向加权重排（MSynth Targeted #2）
+6. 运行 `expert_forge snapshot`：将脱敏办公目录一键拍快照封装为任务包、通过 Gate 5 + SHA-256 冻结并导出 Harbor（MSynth Targeted #3）
 """
 
 import json
@@ -240,7 +242,73 @@ def run_demo(base_dir: Path) -> int:
     if gt_proc.returncode != 0 or beta_proc.returncode == 0:
         return 1
 
-    print("\n🎉 expert_forge 全链路合成演示完成！查看报告：", export_dir / "report.md")
+    # 5. MSynth Targeted #2：使用脱敏 failure_cards.jsonl 对合成候选素材做靶向加权重排
+    cand_jsonl = export_dir / "synthetic_candidates.jsonl"
+    cand_jsonl.write_text(
+        "\n".join([
+            json.dumps({"id": "C1", "grade": "强", "total": 10, "title": "通用行政会议纪要模板整理"}, ensure_ascii=False),
+            json.dumps({"id": "C2", "grade": "强", "total": 8, "title": "跨期收入与税会差异专项核查意见及调整分录底稿"}, ensure_ascii=False),
+            json.dumps({"id": "C3", "grade": "弱", "total": 4, "title": "税会差异核查意见与调整分录底稿汇总（仅单页片段）"}, ensure_ascii=False),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    ranked_out = export_dir / "ranked_candidates.json"
+    rc_rank = ef_main([
+        "target-rank",
+        "--cards",
+        str(export_dir / "failure_cards.jsonl"),
+        "--candidates",
+        str(cand_jsonl),
+        "--out",
+        str(ranked_out),
+    ])
+    if rc_rank != 0:
+        return 1
+    ranked_data = json.loads(ranked_out.read_text(encoding="utf-8"))
+    top_ids = [r["id"] for r in ranked_data["ranked_items"]]
+    print(f"Targeted Rank order: {top_ids} (matched={ranked_data['matched_candidates']}/{ranked_data['total_candidates']})")
+    if top_ids != ["C2", "C1", "C3"]:
+        print("❌ target-rank 排序未符合预期（强档靶向优先且弱档不越级）")
+        return 1
+
+    # 6. MSynth Targeted #3：Workspace Snapshot Replay（防敏感词残留 + Gate 5 + 冻结 + Harbor 导出）
+    pack_dir = task_root / "任务包_DEMO_星辰商贸订单对账"
+    snap_out = base_dir / "snapshot_replay"
+    snap_harbor = snap_out / "harbor_from_snapshot"
+    rc_snap = ef_main([
+        "snapshot",
+        str(pack_dir / "reference_files"),
+        "--query",
+        "请基于 reference_files/ 中的原始单据独立完成季度订单对账复核，并输出可重算 Excel 底稿与 Word 复核意见书至 output/。",
+        "--out-dir",
+        str(snap_out),
+        "--task-name",
+        "DEMO_SNAP_REPLAY",
+        "--profile",
+        "flagship_default",
+        "--redact-terms",
+        "机密真实客户A",
+        "--ground-truth-dir",
+        str(pack_dir / "ground_truth"),
+        "--rubric-dir",
+        str(pack_dir / "rubric"),
+        "--export-harbor",
+        str(snap_harbor),
+    ])
+    if rc_snap != 0:
+        return 1
+    snap_verify = subprocess.run(
+        [sys.executable, str(snap_harbor / "tests" / "verify.py"), "--output-dir", str(snap_harbor / "solution" / "ground_truth")],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=60,
+    )
+    print(f"Snapshot Harbor verify: rc={snap_verify.returncode} | {snap_verify.stdout.strip()}")
+    if snap_verify.returncode != 0:
+        return 1
+
+    print("\n🎉 expert_forge 全链路合成演示（含 target-rank + snapshot 飞轮）完成！查看报告：", export_dir / "report.md")
     return 0
 
 

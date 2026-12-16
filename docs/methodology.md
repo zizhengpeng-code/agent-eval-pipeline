@@ -71,6 +71,9 @@
    - 统一解析 OpenAI 兼容与 Codex CLI 双格式 `运行事件.jsonl`，提取缓存命中率、单轮输出截断（`finish_reason=length`）、连续脚本修补循环与零缓存交卷等行为惩罚信号；
    - 按梯队分差、饱和天花板、跨次漂移与越界记录自动分桶（`gold_pool` / `rubric_disputed` / `saturated_drop` / `flaky_or_env_fail` / `pending_blind_eval` / `unrecoverable`）；
    - 将真实工程与跨文档失误抽象为严格脱敏的 `failure_cards.jsonl` 与 `targeting_hints.json`（零实体名、零答案泄露），反哺下一轮定向构题。
-4. **Harbor 三元组与高纯度 DPO 导出（`exporters.py`）**
+4. **MSynth 靶向数据飞轮：失败卡加权回流与办公工作区快照复现（`targeting.py` & `snapshot.py`）**
+   - **Targeted #1/#2（`target-rank`）**：统一消费严格脱敏的 `failure_cards.jsonl`、`targeting_hints.json` 或 `bucket_report.json`（强制拦截 `deidentified=false`），在不改变候选素材原有质量分档的前提下，对命中高频失误模式（如跨表勾稽、税会差异、双文件一致性）的候选素材做确定性置顶重排，把盲测暴露的短板闭环反哺回上游搜题。
+   - **Targeted #3（`snapshot`）**：对标编码轨 `repoforge snapshot` 与 MiniMax-M4 Workspace Snapshot Replay，将任意本地脱敏办公目录一键封装为标准任务包——打包前自动扫描剧透文件名、禁示表头与 `--redact-terms` 敏感词残留（命中即硬阻断），补齐标准答案与 Rubric 后自动执行 Gate 1–5 Mill 对抗验题、生成 SHA-256 冻结指纹并支持一键导出 Harbor 三元组；暂缺答案时输出 `draft_pending_verifier` 合规草稿骨架供专家填充，绝不虚构答案。
+5. **Harbor 三元组与高纯度 DPO 导出（`exporters.py`）**
    - `export-harbor` 输出 `instruction.md + task.toml + environment/ + solution/ + tests/verify.py`（内嵌离线 Excel AST 重算引擎，可脱离主仓独立运行），与 RepoForge 编码轨 Harbor 包接口一致；
    - `export-dpo` 强制要求 `chosen` 满足 0 越界、0 公式报错、双文件完整交付，防止“高分但隐含循环引用”的样本污染偏好训练集。
