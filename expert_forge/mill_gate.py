@@ -721,8 +721,9 @@ def review_task_pack(
     blocking_reasons: List[str] = []
     if gate12_errors:
         blocking_reasons.append(f"Gate 1~2 校验失败（{len(gate12_errors)} 项）")
-    if freeze_res.get("checked") and not freeze_res.get("passed"):
-        blocking_reasons.append("冻结指纹核验不通过（文件已变更或增删）")
+    if freeze_json is not None and not freeze_res.get("passed"):
+        reason = freeze_res.get("reason") or "冻结指纹核验不通过（文件已变更或增删）"
+        blocking_reasons.append(reason)
     if not gate5_res.get("passed"):
         blocking_reasons.append("Gate 5 机械对抗门禁未全部通过（拒绝纯静态放行）")
 

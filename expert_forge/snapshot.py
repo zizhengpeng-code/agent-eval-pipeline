@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 import re
 import shutil
-from typing import Any, Dict, List, Optional, Sequence
+import subprocess
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+import zlib
 
 from ._pack_gate_bridge import load_pack_gate
 from .exporters import export_harbor_task
@@ -37,11 +39,65 @@ def _sanitize_task_name(name: str) -> str:
     return cleaned or "SNAPSHOT_TASK"
 
 
-def _extract_searchable_text(path: Path) -> str:
-    """提取常见办公文件的可扫描文本用于脱敏敏感词零残留核验。"""
+def _extract_pdf_text(path: Path) -> Tuple[str, bool]:
+    """
+    提取 PDF 可扫描文本用于敏感词零残留门禁，返回 (text, readable)。
+    依次尝试 pypdf/PyPDF2 -> pdftotext -> 纯标准库 zlib 流解压与字节解码。
+    """
+    for mod_name in ("pypdf", "PyPDF2"):
+        try:
+            mod = __import__(mod_name)
+            reader = mod.PdfReader(str(path))
+            chunks = [page.extract_text() or "" for page in reader.pages]
+            joined = "\n".join(c for c in chunks if c.strip())
+            if joined.strip():
+                return joined, True
+        except Exception:
+            pass
+
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext:
+        try:
+            proc = subprocess.run(
+                [pdftotext, str(path), "-"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=15,
+            )
+            if proc.returncode == 0:
+                txt = proc.stdout.decode("utf-8", errors="ignore")
+                if txt.strip():
+                    return txt, True
+        except Exception:
+            pass
+
+    raw = path.read_bytes()
+    parts: List[str] = [
+        raw.decode("utf-8", errors="ignore"),
+        raw.decode("utf-16-be", errors="ignore"),
+    ]
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.DOTALL):
+        blob = m.group(1)
+        for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
+            try:
+                dec = zlib.decompress(blob, wbits)
+                parts.append(dec.decode("utf-8", errors="ignore"))
+                parts.append(dec.decode("utf-16-be", errors="ignore"))
+                break
+            except Exception:
+                continue
+    combined = "\n".join(p for p in parts if p)
+    has_text = bool(re.search(r"[\u4e00-\u9fffA-Za-z0-9]{2,}", combined))
+    return combined, has_text
+
+
+def _extract_searchable_text(path: Path) -> Tuple[str, bool]:
+    """提取常见办公文件的可扫描文本用于脱敏敏感词零残留核验，返回 (text, readable)。"""
     ext = path.suffix.lower()
     if ext in (".txt", ".md", ".csv"):
-        return path.read_text(encoding="utf-8-sig", errors="ignore")
+        return path.read_text(encoding="utf-8-sig", errors="ignore"), True
+    if ext == ".pdf":
+        return _extract_pdf_text(path)
     pg = load_pack_gate()
     if ext == ".xlsx":
         parts: List[str] = []
@@ -51,15 +107,15 @@ def _extract_searchable_text(path: Path) -> str:
                 for c in row:
                     if c.get("value"):
                         parts.append(str(c["value"]))
-        return "\n".join(parts)
+        return "\n".join(parts), True
     if ext == ".docx":
         info = pg.read_docx_info(path)
         parts = list(info.get("paragraphs") or [])
         for tbl in info.get("tables") or []:
             for row in tbl:
                 parts.extend(str(cell) for cell in row)
-        return "\n".join(parts)
-    return ""
+        return "\n".join(parts), True
+    return "", False
 
 
 def scan_workspace_redaction_and_spoilers(
@@ -108,9 +164,14 @@ def scan_workspace_redaction_and_spoilers(
 
         if clean_terms:
             try:
-                body = _extract_searchable_text(p)
+                body, readable = _extract_searchable_text(p)
             except Exception:
-                body = ""
+                body, readable = "", False
+            if not readable:
+                redaction_leaks.append({
+                    "location": p.name,
+                    "term": "<unreadable_file_cannot_verify_redaction>",
+                })
             for term in clean_terms:
                 if term in p.name or term in body:
                     redaction_leaks.append({"location": p.name, "term": term})

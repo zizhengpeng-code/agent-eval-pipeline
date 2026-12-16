@@ -11,6 +11,7 @@
 """
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -383,7 +384,7 @@ def extract_failure_cards(
     """从任务盲测遥测与评测记录抽取严格脱敏的 failure_cards 与定向任务挖掘建议（targeting_hints）。"""
     tele = scan_task_telemetry(task_root, profile_name=profile_name)
     spec_scores = load_eval_spec_scores(task_root)
-    task_tag = task_root.name
+    task_tag = f"task_{hashlib.sha256(task_root.name.encode('utf-8')).hexdigest()[:8]}"
 
     hit_counts: Dict[str, Dict[str, Any]] = {}
 

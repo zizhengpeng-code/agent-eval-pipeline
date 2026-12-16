@@ -20,6 +20,7 @@ import build_toy_demo  # noqa: E402
 import run_expert_forge_demo  # noqa: E402
 from expert_forge.bucketing import bucket_task  # noqa: E402
 from expert_forge.cli import main as ef_main  # noqa: E402
+from expert_forge.exporters import export_dpo_pairs, export_harbor_task  # noqa: E402
 from expert_forge.mill_gate import review_task_pack  # noqa: E402
 from expert_forge.rules_registry import get_profile, verify_all_profiles  # noqa: E402
 from expert_forge.snapshot import capture_office_snapshot  # noqa: E402
@@ -281,6 +282,84 @@ class TestFlywheelSnapshotAndTargeting(unittest.TestCase):
             bk_ctx = load_targeting_context(bk_path)
             self.assertEqual(bk_ctx["source_type"], "bucket_report_json")
             self.assertIn("跨表勾稽", bk_ctx["recommended_search_modifiers"])
+
+
+class TestAuditBugRegressions(unittest.TestCase):
+    def test_snapshot_blocks_pdf_redaction_leak_and_unreadable_pdf(self) -> None:
+        import zlib
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ws1 = base / "ws_pdf_zlib"
+            ws1.mkdir()
+            compressed = zlib.compress("绝密实体甲公司 2026Q1 审计底稿".encode("utf-8"))
+            pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n" + compressed + b"\nendstream\nendobj\n%%EOF"
+            (ws1 / "01_audit.pdf").write_bytes(pdf_bytes)
+            r1 = capture_office_snapshot(ws1, query="请复核报告", out_dir=base / "out1", redact_terms=["绝密实体甲公司"])
+            self.assertEqual(r1["status"], "blocked_precheck")
+            self.assertTrue(any(x["term"] == "绝密实体甲公司" for x in r1["precheck"]["redaction_leaks"]))
+
+            ws2 = base / "ws_pdf_bin"
+            ws2.mkdir()
+            (ws2 / "01_scan.pdf").write_bytes(b"\x00\x01\x02\x03\x04")
+            r2 = capture_office_snapshot(ws2, query="请复核扫描件", out_dir=base / "out2", redact_terms=["绝密实体甲公司"])
+            self.assertEqual(r2["status"], "blocked_precheck")
+            self.assertTrue(any("unreadable" in x["term"] for x in r2["precheck"]["redaction_leaks"]))
+
+    def test_harbor_verify_syncs_profile_min_formulas_and_missing_freeze_blocks_mill(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            toy_root = base / "toy_root"
+            self.assertEqual(build_toy_demo.build_demo(toy_root), 0)
+            toy_pack = toy_root / "任务包_DEMO_星辰商贸订单对账"
+
+            # verify.py 默认公式下限必须严格同步各自 Profile 的 min_gt_formulas（非硬编码 30）
+            for pname in ("synthetic_demo", "flagship_finance"):
+                hb_dir = base / f"hb_{pname}"
+                export_harbor_task(toy_pack, hb_dir, profile_name=pname)
+                expected_min = get_profile(pname).gates.min_gt_formulas
+                self.assertIn(
+                    f"DEFAULT_MIN_FORMULAS = {expected_min}",
+                    (hb_dir / "tests" / "verify.py").read_text(encoding="utf-8"),
+                )
+            self.assertNotEqual(
+                get_profile("flagship_finance").gates.min_gt_formulas,
+                get_profile("flagship_default").gates.min_gt_formulas,
+            )
+
+            # 显式传入不存在的 --freeze 必须阻断 clean
+            mill_missing = review_task_pack(
+                toy_pack,
+                profile_name="flagship_default",
+                freeze_json=base / "nonexistent_freeze.json",
+            )
+            self.assertEqual(mill_missing["decision"], "unrecoverable")
+            self.assertTrue(mill_missing["blocking_reasons"])
+
+    def test_dpo_rejects_missing_telemetry_and_failure_cards_hash_task_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            t_root = base / "敏感实体公司_T99"
+            pdir = t_root / "任务包_敏感实体公司"
+            (pdir / "task").mkdir(parents=True)
+            (pdir / "reference_files").mkdir(parents=True)
+            (pdir / "task" / "task.md").write_text("demo task", encoding="utf-8")
+            (t_root / "执行记录").mkdir(parents=True)
+            (t_root / "执行记录" / "eval_spec_ghost_体验评测.json").write_text(
+                json.dumps({"report_title": "评测", "judgments": [{"id": "R01", "status": "达到", "score": 95}]}),
+                encoding="utf-8",
+            )
+            (t_root / "执行记录" / "eval_spec_low_体验评测.json").write_text(
+                json.dumps({"report_title": "评测", "judgments": [{"id": "R01", "status": "达到", "score": 40}]}),
+                encoding="utf-8",
+            )
+            dpo_res = export_dpo_pairs(t_root, base / "dpo.jsonl")
+            self.assertEqual(dpo_res["pair_count"], 0)
+
+            cards, hints = extract_failure_cards(t_root)
+            blob = json.dumps({"cards": cards, "hints": hints}, ensure_ascii=False)
+            self.assertNotIn("敏感实体公司", blob)
+            self.assertNotIn("T99", blob)
+            self.assertTrue(hints["source_task_tag"].startswith("task_"))
 
 
 if __name__ == "__main__":

@@ -63,6 +63,9 @@ import sys
 from typing import Any, Dict, List
 
 
+DEFAULT_MIN_FORMULAS = __DEFAULT_MIN_FORMULAS__
+
+
 def _load_vendored_pack_gate() -> Any:
     pg_path = Path(__file__).resolve().parent / "_vendor" / "pack_gate.py"
     spec = importlib.util.spec_from_file_location("vendored_pack_gate", str(pg_path))
@@ -73,7 +76,7 @@ def _load_vendored_pack_gate() -> Any:
     return mod
 
 
-def verify_deliverables(output_dir: Path, min_formulas: int = 30) -> Dict[str, Any]:
+def verify_deliverables(output_dir: Path, min_formulas: int = DEFAULT_MIN_FORMULAS) -> Dict[str, Any]:
     pg = _load_vendored_pack_gate()
     xlsx_files = sorted(p for p in output_dir.glob("*.xlsx") if not p.name.startswith("."))
     docx_files = sorted(p for p in output_dir.glob("*.docx") if not p.name.startswith("."))
@@ -160,7 +163,7 @@ def verify_deliverables(output_dir: Path, min_formulas: int = 30) -> Dict[str, A
 def main() -> int:
     parser = argparse.ArgumentParser(description="Harbor 专家办公任务包独立机械验证脚本")
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--min-formulas", type=int, default=30)
+    parser.add_argument("--min-formulas", type=int, default=DEFAULT_MIN_FORMULAS)
     parser.add_argument("--result-out", type=Path, default=None)
     parser.add_argument("--reward-out", type=Path, default=None)
     args = parser.parse_args()
@@ -212,7 +215,10 @@ def export_harbor_task(
     vendor_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(pg_src, vendor_dir / "pack_gate.py")
     verify_py = out_dir / "tests" / "verify.py"
-    verify_py.write_text(_HARBOR_VERIFY_PY, encoding="utf-8")
+    rendered_verify = _HARBOR_VERIFY_PY.replace(
+        "__DEFAULT_MIN_FORMULAS__", str(int(profile.gates.min_gt_formulas))
+    )
+    verify_py.write_text(rendered_verify, encoding="utf-8")
     verify_py.chmod(0o755)
 
     source_hashes = pg._collect_task_hashes(task_pack_dir)
@@ -305,14 +311,15 @@ def export_dpo_pairs(
     pairs: List[Dict[str, Any]] = []
     for ch in candidates:
         ch_t = ch["telemetry"]
-        ch_clean = True
-        if ch_t is not None:
-            if (
-                ch_t["violation_count"] > 0
-                or ch_t["xlsx_health"]["error_count"] > 0
-                or ch_t["deliverables"]["missing_deliverable"]
-            ):
-                ch_clean = False
+        if ch_t is None:
+            continue
+        ch_clean = not (
+            ch_t["violation_count"] > 0
+            or ch_t["xlsx_health"]["error_count"] > 0
+            or ch_t["xlsx_health"]["cached_mismatch"] > 0
+            or ch_t["deliverables"]["missing_deliverable"]
+            or ch_t["timed_out"]
+        )
         if not ch_clean:
             continue
 

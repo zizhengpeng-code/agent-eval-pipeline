@@ -64,7 +64,7 @@ python3 examples/circular_audit/run.py
 #    Gate 1–5 Mill -> Telemetry -> Failure Cards -> Bucketing -> Harbor & DPO -> target-rank -> snapshot replay
 python3 examples/run_expert_forge_demo.py
 
-# 3. Verify all 4 declarative rule profiles (12 invariants each) & run all 18 tests
+# 3. Verify all 4 declarative rule profiles (12 invariants each) & run all 21 tests
 python3 -m expert_forge verify-rules
 python3 -m unittest discover -s tests -v
 ```

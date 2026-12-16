@@ -71,7 +71,7 @@ python3 examples/circular_audit/run.py
 # 2. 全链路端到端合成演示：Gate 1–5 对抗验题 -> 遥测惩罚 -> 脱敏失败卡 -> 分桶 -> Harbor/DPO -> target-rank -> snapshot 快照复现
 python3 examples/run_expert_forge_demo.py
 
-# 3. 校验全部 4 套 Profile × 12 条形式化不变量，并运行 18 项完整单元测试
+# 3. 校验全部 4 套 Profile × 12 条形式化不变量，并运行 21 项完整单元测试
 python3 -m expert_forge verify-rules
 python3 -m unittest discover -s tests -v
 ```
